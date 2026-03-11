@@ -6,25 +6,25 @@ class EmojiState(rx.State):
 
     @rx.event
     async def subir_emoji(self, files: list[rx.UploadFile]):
+        # Limpiamos la lista antes de subir uno nuevo para que no se acumulen
+        self.mis_emojis = [] 
+        
         for file in files:
             upload_data = await file.read()
-            
-            # SOLUCIÓN DEFINITIVA: 
-            # Usamos la carpeta 'assets' directamente para evitar el error de get_asset_path
-            upload_dir = "assets"
-            
-            # Si por alguna razón la carpeta no existe, el código la crea automáticamente
-            if not os.path.exists(upload_dir):
-                os.makedirs(upload_dir)
-                
-            outfile = os.path.join(upload_dir, file.filename)
+            # En la nube es mejor usar la carpeta de uploads de Reflex
+            outfile = os.path.join(rx.get_upload_dir(), file.filename)
             
             with open(outfile, "wb") as f:
                 f.write(upload_data)
             
-            # Guardamos la ruta para que Reflex la muestre en el navegador
-            if f"/{file.filename}" not in self.mis_emojis:
-                self.mis_emojis.append(f"/{file.filename}")
+            # Usamos rx.get_upload_url para que la nube encuentre el archivo
+            url = rx.get_upload_url(file.filename)
+            self.mis_emojis.append(url)
+
+    @rx.event
+    def limpiar_todo(self):
+        """Función para resetear la aplicación manualmente"""
+        self.mis_emojis = []
 
     @rx.event
     def descargar_emoji(self, url: str):
@@ -49,6 +49,14 @@ def index() -> rx.Component:
                 color_scheme="blue",
                 width="100%",
             ),
+            
+            rx.button(
+                "Limpiar y empezar de nuevo",
+                on_click=EmojiState.limpiar_todo,
+                color_scheme="red",
+                variant="outline",
+                width="100%",
+            ),   
 
             rx.divider(margin_y="2em"),
 
