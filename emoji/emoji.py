@@ -6,28 +6,26 @@ class EmojiState(rx.State):
 
     @rx.event
     async def subir_emoji(self, files: list[rx.UploadFile]):
-        # Limpiamos la lista antes de subir uno nuevo para que no se acumulen
-        self.mis_emojis = [] 
-        
+        self.mis_emojis = [] # Limpiamos antes de empezar
         for file in files:
             upload_data = await file.read()
-            # En la nube es mejor usar la carpeta de uploads de Reflex
+            # Guardamos en la carpeta temporal de subidas de Reflex
             outfile = os.path.join(rx.get_upload_dir(), file.filename)
             
             with open(outfile, "wb") as f:
                 f.write(upload_data)
             
-            # Usamos rx.get_upload_url para que la nube encuentre el archivo
+            # ESTO ES CLAVE: Obtenemos la URL que Reflex sí puede servir
             url = rx.get_upload_url(file.filename)
             self.mis_emojis.append(url)
 
     @rx.event
     def limpiar_todo(self):
-        """Función para resetear la aplicación manualmente"""
         self.mis_emojis = []
 
     @rx.event
     def descargar_emoji(self, url: str):
+        # Forzamos la descarga desde la URL de subida
         return rx.download(url=url)
 
 def index() -> rx.Component:
@@ -49,7 +47,7 @@ def index() -> rx.Component:
                 color_scheme="blue",
                 width="100%",
             ),
-            
+
             rx.button(
                 "Limpiar y empezar de nuevo",
                 on_click=EmojiState.limpiar_todo,
@@ -60,24 +58,26 @@ def index() -> rx.Component:
 
             rx.divider(margin_y="2em"),
 
-            rx.flex(
-                rx.foreach(
-                    EmojiState.mis_emojis,
-                    lambda img_url: rx.vstack(
-                        rx.image(src=img_url, width="80px", height="auto", border_radius="md"),
-                        rx.button(
-                            "Bajar",
-                            on_click=EmojiState.descargar_emoji(img_url),
-                            size="1",
-                            color_scheme="green",
-                        ),
-                        align="center",
-                        spacing="2",
-                    )
+            rx.cond(
+                EmojiState.mis_emojis.length() > 0,
+                rx.flex(
+                    rx.foreach(
+                        EmojiState.mis_emojis,
+                        lambda img_url: rx.vstack(
+                            rx.image(src=img_url, width="200px", border_radius="md", shadow="lg"),
+                            rx.button(
+                                "Bajar Emoji",
+                                on_click=EmojiState.descargar_emoji(img_url),
+                                color_scheme="green",
+                                margin_top="1em",
+                            ),
+                            align="center",
+                        )
+                    ),
+                    padding_top="2em",
+                    justify="center",
                 ),
-                wrap="wrap",
-                justify="center",
-                spacing="4",
+                rx.text("Esperando tu imagen...", color="gray", padding_top="2em")
             ),
             align="center",
             width="500px",
