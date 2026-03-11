@@ -2,87 +2,107 @@ import reflex as rx
 import os
 
 class EmojiState(rx.State):
-    mis_emojis: list[str] = []
+    # Usamos una lista de diccionarios para manejar nombre y URL
+    fotos_subidas: list[dict[str, str]] = []
 
     @rx.event
-    async def subir_emoji(self, files: list[rx.UploadFile]):
-        self.mis_emojis = [] # Limpiamos antes de empezar
+    async def manejar_subida(self, files: list[rx.UploadFile]):
         for file in files:
+            # 1. Leer los datos
             upload_data = await file.read()
-            # Guardamos en la carpeta temporal de subidas de Reflex
-            outfile = os.path.join(rx.get_upload_dir(), file.filename)
             
-            with open(outfile, "wb") as f:
+            # 2. Guardar físicamente en el servidor
+            upload_dir = rx.get_upload_dir()
+            if not os.path.exists(upload_dir):
+                os.makedirs(upload_dir)
+            
+            dest_path = os.path.join(upload_dir, file.filename)
+            with open(dest_path, "wb") as f:
                 f.write(upload_data)
+
+            # 3. GENERAR URL PÚBLICA (El truco para la nube)
+            # Esto evita que la imagen salga rota
+            url_publica = rx.get_upload_url(file.filename)
             
-            # ESTO ES CLAVE: Obtenemos la URL que Reflex sí puede servir
-            url = rx.get_upload_url(file.filename)
-            self.mis_emojis.append(url)
+            # Limpiamos y añadimos la nueva
+            self.fotos_subidas = [{"name": file.filename, "url": url_publica}]
 
     @rx.event
-    def limpiar_todo(self):
-        self.mis_emojis = []
+    def limpiar(self):
+        self.fotos_subidas = []
 
-    @rx.event
-    def descargar_emoji(self, url: str):
-        # Forzamos la descarga desde la URL de subida
+    def descargar(self, url: str):
         return rx.download(url=url)
 
 def index() -> rx.Component:
     return rx.center(
         rx.vstack(
-            rx.heading("Creador de Emojis para la Comunidad", size="8"),
+            rx.heading("Creador de Emojis", size="8", margin_bottom="1em"),
             
+            # Zona de carga
             rx.upload(
-                rx.text("Suelta tu imagen aquí"),
-                id="upload_final",
+                rx.vstack(
+                    rx.button("Seleccionar Imagen", color_scheme="blue", variant="outline"),
+                    rx.text("o arrastra y suelta aquí"),
+                    align="center",
+                    padding="2em",
+                ),
+                id="mi_upload",
                 border="2px dashed #3b82f6",
-                padding="2em",
                 border_radius="xl",
+                multiple=False,
+                accept={"image/*": [".png", ".jpg", ".jpeg"]},
+                on_drop=EmojiState.manejar_subida(rx.upload_files(upload_id="mi_upload")),
             ),
-            
-            rx.button(
-                "Generar mi Emoji",
-                on_click=EmojiState.subir_emoji(rx.upload_files(upload_id="upload_final")),
-                color_scheme="blue",
-                width="100%",
-            ),
-
-            rx.button(
-                "Limpiar y empezar de nuevo",
-                on_click=EmojiState.limpiar_todo,
-                color_scheme="red",
-                variant="outline",
-                width="100%",
-            ),   
 
             rx.divider(margin_y="2em"),
 
+            # Lógica Condicional: Solo muestra si hay fotos
             rx.cond(
-                EmojiState.mis_emojis.length() > 0,
-                rx.flex(
+                EmojiState.fotos_subidas.length() > 0,
+                rx.vstack(
                     rx.foreach(
-                        EmojiState.mis_emojis,
-                        lambda img_url: rx.vstack(
-                            rx.image(src=img_url, width="200px", border_radius="md", shadow="lg"),
-                            rx.button(
-                                "Bajar Emoji",
-                                on_click=EmojiState.descargar_emoji(img_url),
-                                color_scheme="green",
-                                margin_top="1em",
+                        EmojiState.fotos_subidas,
+                        lambda foto: rx.vstack(
+                            rx.text("¡Emoji Listo!", font_weight="bold"),
+                            rx.image(
+                                src=foto["url"], 
+                                width="250px", 
+                                border_radius="15px",
+                                shadow="2xl",
+                                border="4px solid #3b82f6"
                             ),
-                            align="center",
+                            rx.button(
+                                "Descargar ahora",
+                                on_click=lambda: EmojiState.descargar(foto["url"]),
+                                color_scheme="green",
+                                size="3",
+                                width="100%",
+                            ),
+                            rx.button(
+                                "Borrar y subir otra",
+                                on_click=EmojiState.limpiar,
+                                variant="ghost",
+                                color_scheme="red",
+                                size="1",
+                            ),
+                            spacing="4",
                         )
                     ),
-                    padding_top="2em",
-                    justify="center",
+                    align="center",
                 ),
-                rx.text("Esperando tu imagen...", color="gray", padding_top="2em")
+                # Si no hay fotos, mostramos un mensaje amigable
+                rx.center(
+                    rx.text("Esperando tu diseño...", color="gray", font_style="italic"),
+                    height="200px",
+                )
             ),
             align="center",
-            width="500px",
+            width="100%",
+            max_width="500px",
+            padding="2em",
         ),
-        padding_y="5em",
+        width="100%",
     )
 
 app = rx.App()
