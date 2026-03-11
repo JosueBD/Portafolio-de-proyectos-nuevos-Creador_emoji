@@ -1,0 +1,6 @@
+.web/
+__pycache__/
+.venv/
+.reflex/
+*.db
+*.py[cod]
